@@ -8,6 +8,10 @@
 - **LOAD DATA LOCAL INFILE:** the end-of-file packet is sent only once, even if the stream errors after ending or errors more than once. Only the first stream error is reported.
 - **LOAD DATA LOCAL INFILE:** the connection `error` listener is now removed when the upload is torn down.
 - **LOAD DATA LOCAL INFILE:** if `LOCAL_FILES` is disabled (`flags: '-LOCAL_FILES'`), the client refuses the upload even when the server requests a file.
+- **LOAD DATA LOCAL INFILE:** if `infileStreamFactory` throws or returns something that isn't a stream (for example a Promise from an async function), only that load fails. Before, the connection was destroyed.
+- **LOAD DATA LOCAL INFILE:** a stream destroyed without an error (it emits only `close`) now ends the upload with an error instead of hanging the connection. An error emitted after the upload ended is ignored, because the server has already committed the rows.
+- **LOAD DATA LOCAL INFILE:** with `multipleStatements`, a failed upload no longer drops the remaining result sets (which caused `PROTOCOL_UNEXPECTED_PACKET`). The error is reported once all results are read, and the callback is deferred like the success path. Stream and socket listeners are removed after every load.
+- **LOAD DATA LOCAL INFILE:** write backpressure now also works over TLS, and `ArrayBuffer` chunks are accepted.
 - **Prepared statements / PoolCluster:** the connection-level `infileStreamFactory` is now passed through `statement.execute()` and `PoolCluster.query()`, and `Execute` waits for the server OK after an upload.
 
 ### Documentation

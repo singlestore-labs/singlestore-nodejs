@@ -45,7 +45,9 @@ connection.query(options, (err, results) => {
 
 Bulk-load tabular data with `LOAD DATA LOCAL INFILE`. **Local** means the bytes come from your Node.js process (a file on the app host or an in-memory stream), not from the SingleStore server filesystem. See also [SingleStore: Load Data from Local Files](https://docs.singlestore.com/db/v9.1/load-data/load-data-from-files/load-data-from-local-files/) (including stream-based loads).
 
-Both sources use the `infileStreamFactory(path)` option. It can be set on the connection or per query. The driver calls it with the filename from the SQL and uploads whatever `Readable` it returns. The stream may emit `Buffer` or string chunks, and chunks don't need to line up with row boundaries. A per-query `infileStreamFactory` overrides the connection-level one.
+Both sources use the `infileStreamFactory(path)` option. It can be set on the connection or per query. The driver calls it with the filename from the SQL and uploads whatever `Readable` it returns. The stream may emit `Buffer`, `Uint8Array`, `ArrayBuffer` or string chunks, and chunks don't need to line up with row boundaries. String chunks are sent as UTF-8, regardless of the connection charset. SingleStore reads `LOAD DATA` input as UTF-8, so data in another encoding (such as latin1) must be converted to UTF-8 before it is uploaded. A per-query `infileStreamFactory` overrides the connection-level one.
+
+`infileStreamFactory` must return the stream synchronously. Async functions (which return a Promise) are rejected. If the factory throws, returns something that isn't a stream, or the stream errors or is destroyed before it ends, only that load fails with an error and the connection stays usable.
 
 The driver does **not** open filesystem paths automatically. If no `infileStreamFactory` is set, the load fails.
 
