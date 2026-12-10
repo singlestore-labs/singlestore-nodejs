@@ -418,3 +418,47 @@ function loadWithTimeout(options, connection, timeout) {
     assert.equal(calls[0][1].length, 2);
   });
 }
+
+// A row parser / typeCast failure is reported through the callback (deferred)
+// instead of throwing inside packet handling, which would destroy the
+// connection. Applies to Query and Execute (they share row()).
+for (const Command of [Query, Execute]) {
+  const calls = [];
+  const command = new Command({ sql: 'SELECT 1' }, (err, rows) =>
+    calls.push([err, rows])
+  );
+  command._fields = [[]];
+  command._rows = [[]];
+  command._resultIndex = 0;
+  command._rowParser = {
+    next() {
+      throw new Error('typeCast failed');
+    },
+  };
+  const rowPacket = { isEOF: () => false };
+  assert.equal(command.row(rowPacket, new FakeConnection()), null);
+  assert.equal(calls.length, 0, 'callback must be deferred');
+  process.nextTick(() => {
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0][0].message, 'typeCast failed');
+  });
+}
+
+// An async factory's Promise is settled by the driver: a resolved stream is
+// destroyed (no leaked file descriptor) and a rejection is swallowed (no
+// unhandledRejection).
+{
+  const resolved = new PassThrough();
+  load({ infileStreamFactory: () => Promise.resolve(resolved) });
+  const unhandled = [];
+  const onUnhandled = (reason) => unhandled.push(reason);
+  process.on('unhandledRejection', onUnhandled);
+  load({
+    infileStreamFactory: () => Promise.reject(new Error('async failure')),
+  });
+  setTimeout(() => {
+    process.removeListener('unhandledRejection', onUnhandled);
+    assert.ok(resolved.destroyed, 'resolved stream must be destroyed');
+    assert.equal(unhandled.length, 0);
+  }, 10);
+}
